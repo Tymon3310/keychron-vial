@@ -52,6 +52,15 @@ All four support the Keychron features: RGB, Snap Click (SOCD), Hall Effect, the
 
 ---
 
+## Keychron Assistant for Linux
+
+[**keychron-assist-linux**](https://github.com/tymon3310/keychron-assist-linux) is an unofficial Linux port of Keychron Assistant. It shares one keyboard and mouse between a Linux PC and computers running Keychron Assistant on Windows or macOS (move the cursor over the screen edge) and sends files between them. It doesn't need the Vial firmware and works with any keyboard.
+
+- Download: [releases](https://github.com/tymon3310/keychron-assist-linux/releases/latest) (AppImage, `.deb`, `.rpm`)
+- Arch Linux (AUR): [keychron-assist-linux-bin](https://aur.archlinux.org/packages/keychron-assist-linux-bin)
+
+---
+
 ## Supported Keyboards
 
 Every keyboard below works with any Vial app once flashed. The Keychron settings (RGB, Snap Click, Hall Effect, 2.4 GHz receiver) only appear in the configurators above, not in upstream Vial.
@@ -395,7 +404,7 @@ Not yet. Ports are welcome; see [Contributing](#contributing).
 
 Pull requests are welcome, both new keyboard ports and fixes.
 
-1. Fork the repo you want to change ([vial-qmk](https://github.com/tymon3310/vial-qmk), [pipette-desktop](https://github.com/tymon3310/pipette-desktop) or [vial-gui](https://github.com/tymon3310/vial-gui)).
+1. Fork the repo you want to change ([vial-qmk](https://github.com/tymon3310/vial-qmk), [pipette-desktop](https://github.com/tymon3310/pipette-desktop), [vial-gui](https://github.com/tymon3310/vial-gui) or [keychron-assist-linux](https://github.com/tymon3310/keychron-assist-linux)).
 2. Make your changes on a branch.
 3. Open a pull request.
 
@@ -411,6 +420,7 @@ Pull requests are welcome, both new keyboard ports and fixes.
 - `vial-qmk`: GPL-2.0 (from QMK)
 - `vial-gui`: GPL-2.0 (from Vial)
 - `pipette-desktop`: GPL-3.0 (from Pipette)
+- `keychron-assist-linux`: GPL-3.0
 - Documentation: MIT
 
 ## Credits

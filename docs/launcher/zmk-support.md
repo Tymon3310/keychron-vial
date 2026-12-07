@@ -235,9 +235,9 @@ Realtek reference shield (`rtk_keyboard`, PID `0x4762`).
 
 ---
 
-## Vial / VIA Compatibility
+## VIA Compatibility
 
-- These boards do not run Vial and can't be ported to `vial-qmk`.
+- These boards do not run Vial.
 - Keychron ZMK speaks the VIA protocol (`0x01`--`0x15`, protocol `0x000C`)
   with QMK keycodes, so a VIA-compatible tool with the right definition JSON
   can in principle edit the keymap. Vial-specific commands are not

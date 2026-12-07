@@ -50,7 +50,7 @@ The Launcher bundle also builds `Aikey` entries in its Quick-Start assist
 configuration from saved AI Key records. Do not assume an undocumented
 `AIKey/Trigger` WebSocket command: the inspected Launcher settings component
 only confirms the config RPCs above. The precise hardware-event-to-AI execution
-path must be established from the native implementation before claiming parity.
+path is not visible in the Launcher bundle.
 
 ### Configuration Schema (`struct AiKeyConf`)
 

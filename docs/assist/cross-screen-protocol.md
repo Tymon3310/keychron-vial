@@ -282,6 +282,7 @@ pub enum RdpTocType {
 - **Direction:** Master $\to$ Slave
 - **Payload:** `(keycode: u32, state: InputState, modifiers: u32)`
 - **Keycode Translation:** The sender normalizes keycodes. On Windows, virtual keycodes (`VK_...`) or `rdev` keys are translated. On macOS, `win_vk_to_cg_keycode` or `rdev_key_to_cg_keycode` converts codes to Apple `CGKeyCode` before injection.
+- **Keypad on Windows 1.1.7 and later:** the Windows receiver injects numeric keypad digits through the number row path, so they type digits regardless of the local Num Lock state. Keypad `CGKeyCode`s from a Mac peer go the same way. A `CGKeyCode` it does not recognize is dropped (logged as "key not injected") rather than injected. The wire format of `Keyboard` is the same on all versions.
 
 #### 6. `Release(exit_ratio, edge)`
 - **Direction:** Master $\to$ Slave

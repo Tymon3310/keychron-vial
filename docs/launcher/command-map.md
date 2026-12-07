@@ -3,7 +3,7 @@
 This document compares the protocol command enums as defined in the Keychron
 firmware C headers versus the Keychron Launcher JavaScript bundle. The
 Launcher uses slightly different names for some commands and defines
-additional commands not present in our firmware fork.
+additional commands.
 
 ## Standard VIA Commands (shared)
 
@@ -50,7 +50,7 @@ historical rename of these commands.
 | 169   | `0xA9` | `KC_ANALOG_MATRIX`       | `KC_HE`                    | "Analog Matrix" → "Hall Effect" |
 | 170   | `0xAA` | `KC_WIRELESS_DFU`        | *(not in enum)*            | Handled via separate DFU classes |
 | 171   | `0xAB` | `KC_FACTORY_TEST`        | `KC_FACTORY`               | In Launcher enum; see below |
-| 172   | `0xAC` | *(not in firmware)*      | `KC_SCREEN`                | **Launcher only** -- see [screen-protocol.md](screen-protocol.md) |
+| 172   | `0xAC` | --                       | `KC_SCREEN`                | See [screen-protocol.md](screen-protocol.md) |
 
 ### KC_FACTORY (0xAB) Sub-Commands
 
@@ -99,8 +99,7 @@ Response: data[1] = 9, data[2] = 12 (UUID length),
    firmware uses "Analog Matrix" (`ANALOG_MATRIX`). Both refer to the same
    Hall Effect switch protocol.
 
-3. **`KC_SCREEN` (0xAC)**: This command is **only in the Launcher** -- it does
-   not exist in our firmware fork. It controls an external flash filesystem
+3. **`KC_SCREEN` (0xAC)**: It controls an external flash filesystem
    and RTC clock for keyboards with built-in screens/displays. See
    [screen-protocol.md](screen-protocol.md).
 
@@ -122,7 +121,7 @@ Response: data[1] = 9, data[2] = 12 (UUID length),
 | 20    | `0x14` | `AMC_SET_TRAVEL`     | `AMC_SET_TRAVAL`           | Typo in Launcher: "TRAVAL" |
 | 21    | `0x15` | `AMC_SET_ADVANCE_MODE`| `AMC_SET_ADVANCE_MODE`    | Same |
 | 22    | `0x16` | `AMC_SET_SOCD`       | `AMC_SET_ACT_ON_AXIS`      | Different name -- SOCD vs "act on axis" |
-| 29    | `0x1D` | *(not in firmware)*  | `AMC_RESET_SINGLE_KEY`     | **Launcher only** |
+| 29    | `0x1D` | --                   | `AMC_RESET_SINGLE_KEY`     | See analog-matrix-extras |
 | 30    | `0x1E` | `AMC_RESET_PROFILE`  | `AMC_CLEAR_PROFILE_BUFFER` | "RESET" → "CLEAR_BUFFER" |
 | 31    | `0x1F` | `AMC_SAVE_PROFILE`   | `AMC_SAVE_PROFILE_BUFFER`  | Added "BUFFER" |
 | 32    | `0x20` | `AMC_GET_CURVE`      | `AMC_GET_CURVE`            | Same |
@@ -133,11 +132,11 @@ Response: data[1] = 9, data[2] = 12 (UUID length),
 | 64    | `0x40` | `AMC_CALIBRATE`      | `AMC_CALIBRATE`            | Same |
 | 65    | `0x41` | `AMC_GET_CALIBRATE_STATE` | `AMC_GET_CALIBRATE_STATE` | Same |
 | 66    | `0x42` | `AMC_GET_CALIBRATED_VALUE` | `AMC_GET_CALIBRATED_VALUE` | Same |
-| 80    | `0x50` | *(not in firmware)*  | `AMC_GET_AXIS_TYPE`        | **Launcher only** |
-| 81    | `0x51` | *(not in firmware)*  | `AMC_SET_AXIS_TYPE`        | **Launcher only** |
+| 80    | `0x50` | --                   | `AMC_GET_AXIS_TYPE`        | See analog-matrix-extras |
+| 81    | `0x51` | --                   | `AMC_SET_AXIS_TYPE`        | See analog-matrix-extras |
 
-See [analog-matrix-extras.md](analog-matrix-extras.md) for details on the
-Launcher-only commands.
+See [analog-matrix-extras.md](analog-matrix-extras.md) for details on
+`0x1D`, `0x50` and `0x51`.
 
 ### AMC_GET_VERSION Feature Bits
 
@@ -174,8 +173,7 @@ Response: data[2] = row count
 
 ## FR (Forza Receiver / Dongle) Commands
 
-These commands exist only in the Launcher -- there is no corresponding
-firmware enum in our fork:
+These commands are defined in the Launcher bundle:
 
 | Value | Hex    | Launcher Name                | Description |
 |-------|--------|------------------------------|-------------|
@@ -187,10 +185,40 @@ firmware enum in our fork:
 
 See [bridge-dongle-protocol.md](bridge-dongle-protocol.md).
 
+## 8K Mouse / Receiver Command Bytes (reports 0xB3 / 0xB5)
+
+8K-protocol mice and configurable receivers do not use VIA framing. The
+first payload byte is the command; report **179 (`0xB3`)** carries 63-byte
+payloads and report **181 (`0xB5`)** 20-byte payloads. Most writes are
+acknowledged with `data[0] = 0xE4`, `data[1]` = status, `data[2]` = command.
+Selected commands:
+
+| Byte | Report | Use |
+|------|--------|-----|
+| `0x02` | 181 | Version / feature query (receiver detection) |
+| `0x06` | 179 | Base info incl. feature flags |
+| `0x20` / `0x24` | 181 | Receiver light get / set |
+| `0x2A` / `0x2B` | 181 | Receiver light config get / set (charging indicator) |
+| `0x30` / `0x31` / `0x32` | 179 | Receiver set key / get key / get all keys |
+| `0x47` | 181 | Extension get (`[0x47, 2, id]`) / set (`[0x47, 1, id, value...]`) |
+| `0x4C` / `0x4D` | 179 | Batch extension set / get |
+| `0x4E` / `0x4F` | 179 | Dynamic DPI set / get |
+| `0x52` / `0x56` | 179 | Set key, default layer / Fn layer |
+| `0x55` / `0x65` | 179 | HE trigger sense set / get |
+| `0x59` / `0x69` | 181 | Haptic motor set / get |
+| `0x5A` / `0x6A` | 181 | Scroll guard set / get |
+| `0x61` | 179 | Get all keys |
+| `0x62` / `0x66` | 179 | Get key, default layer / Fn layer |
+| `0xAA` | 181 | Live pointer speed (dynamic DPI preview) |
+
+Details: [mouse-protocol.md](mouse-protocol.md#extension-settings-8k-mice),
+[mouse-protocol.md](mouse-protocol.md#mouse-key-functions) and
+[bridge-dongle-protocol.md](bridge-dongle-protocol.md#commands).
+
 ## NAPE (Mouse/Trackball) Sub-Commands
 
 Sent under `KC_MISC_CMD_GROUP` (0xA7) with sub-command values
-`0x20`--`0x39`. Not present in our firmware fork:
+`0x20`--`0x39`:
 
 | Value | Hex    | Launcher Name                    |
 |-------|--------|----------------------------------|
@@ -265,7 +293,7 @@ RESET_LAYER_DPI       : [0xA7, 70]                          → data[2] = status
 The angle commands supersede the 45-degree steps of `GET/SET_LAYER_ORI`
 for trackballs that expose the fine-angle UI.
 
-The two new layer-orientation commands read/write the trackball rotation
+The two per-layer orientation commands read/write the trackball rotation
 angle **per mouse layer** (the global commands 32/52 remain for the default
 angle):
 
@@ -339,7 +367,7 @@ Notes:
   (see [overview.md](overview.md#product-dictionary-flags)).
 - In the trackball tab, special keys are found **by name** in the board's
   `customKeycodes`: `GESTURE`, `SCROLL`, and `LC-HOLD`/`LC_HOLD` (left-click
-  lock). A Vial port that wants these to show up must keep those names.
+  lock). Firmware must use these names for the keys to show up.
 
 ### Mouse / Trackball Special Keycodes
 
@@ -361,10 +389,10 @@ The Launcher maps high-level pointer and navigation functions to custom keycodes
 | `MO(10)` | `trackball.key.scroll` | Momentary hold for trackball scroll layer |
 | `KC_MS_BTN1_LOCK` | `mouse.key.leftLock` | Left Click Lock (latches primary button down) |
 
-## New Keyboard Misc (0xA7) Sub-Commands
+## Additional Keyboard Misc (0xA7) Sub-Commands
 
 The Keychron Launcher exercises several `KC_MISC_CMD_GROUP` sub-commands above
-`0x13` that are not yet implemented in our firmware fork:
+`0x13`:
 
 | Value | Hex    | Name                | Packet | Description |
 |-------|--------|---------------------|--------|-------------|
@@ -415,7 +443,7 @@ Legacy (protocol ≤ 3) devices keep the old byte-wide layout documented in
 
 ## OS Key Switch (client-side)
 
-Enabled when the backend product flag `km_os_switch` is `true`. Nothing new
+Enabled when the backend product flag `km_os_switch` is `true`. No extra command
 is sent to the firmware: the Launcher rewrites layer 0 with normal
 `DYNAMIC_KEYMAP_SET_KEYCODE` calls.
 

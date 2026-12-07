@@ -103,7 +103,7 @@ binding = { type: "App" | "Url" | "Aikey", name, path/url, title, icon }
 
 - Written through the normal VIA keymap (`DYNAMIC_KEYMAP_SET_KEYCODE`);
   the metadata lives on the Assistant side.
-- `"Aikey"` is a new binding type for AI-triggered actions; clearing
+- `"Aikey"` is a binding type for AI-triggered actions; clearing
   quick-start bindings explicitly preserves Aikey configurations.
 
 ## Device Tool Catalog
@@ -167,6 +167,10 @@ binding = { type: "App" | "Url" | "Aikey", name, path/url, title, icon }
 `set_mouse_debounce` (global or buttons 0-4), `set_mouse_sleep_timeout`
 (1-240 min, 8k only), `set_mouse_angle` (8k only), `get_mouse_angle`,
 `reset_mouse_advance` (requires `confirm=true`)
+
+The mouse button catalogue shared with `get_mouse_key_functions` also
+contains `trackballToScroll` (type `cursorScroll`, see
+[mouse-protocol.md](mouse-protocol.md#mouse-key-functions)).
 
 ### Knowledge base
 `search_knowledge_base`, plus meta tools `request_tools`, `ask_user_choice`

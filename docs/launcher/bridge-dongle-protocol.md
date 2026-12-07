@@ -6,7 +6,6 @@ intermediary, forwarding HID commands between the host computer and wirelessly
 connected Keychron devices.
 
 > **Source:** Reverse-engineered from the Keychron Launcher JavaScript bundle.
-> This protocol is implemented in our Vial GUI fork.
 
 ## Overview
 
@@ -117,8 +116,8 @@ Byte  Value
 ```
 Byte  Field           Description
 ----  -----           -----------
- 2-3  slot_0_vid      VID of device in slot 0 (big-endian)
- 4-5  slot_0_pid      PID of device in slot 0 (big-endian)
+ 2-3  slot_0_vid      VID of device in slot 0 (little-endian)
+ 4-5  slot_0_pid      PID of device in slot 0 (little-endian)
  6    slot_0_status   Connection status (1 = connected, 0 = empty/disconnected)
  7-8  slot_1_vid      VID of device in slot 1
  9-10 slot_1_pid      PID of device in slot 1
@@ -128,7 +127,7 @@ Byte  Field           Description
  16   slot_2_status   Connection status
 ```
 
-Each slot is 5 bytes: `[vid_hi, vid_lo, pid_hi, pid_lo, status]`.
+Each slot is 5 bytes: `[vid_lo, vid_hi, pid_lo, pid_hi, status]`.
 
 A VID/PID of `0x0000`/`0x0000` with status `0` indicates an empty slot.
 
@@ -138,8 +137,8 @@ A VID/PID of `0x0000`/`0x0000` with status `0` indicates an empty slot.
 Byte  Field           Description
 ----  -----           -----------
  2    bond_count      Number of bonded devices
- 3-4  dev_0_vid       VID (big-endian)
- 5-6  dev_0_pid       PID (big-endian)
+ 3-4  dev_0_vid       VID (little-endian)
+ 5-6  dev_0_pid       PID (little-endian)
  7    dev_0_state     State (1 = connected)
  ...  (repeats for bond_count devices, 5 bytes each)
 ```
@@ -288,11 +287,23 @@ The receiver uses the 8K mouse command set:
 | Get light | 181 (`0xB5`) | `[0x20, target]` (20 bytes) | `data[1]` target, `data[4]` mode, `data[5]` brightness, `data[6]` speed, `data[7..9]` RGB |
 | Set light | 181 | `[0x24, target, i, l, s, r, g, b]` (code names `i/l/s`, most likely mode / brightness / speed) | -- |
 | Light changed (async) | -- | -- | `data[0] = 0xE1`: `data[1]` mode, `data[3]` speed, `data[4]` brightness, `data[5..7]` RGB |
+| Get light config | 181 | `[0x2A, target]` (20 bytes) | `data[0] = 0x2A`, `data[1]` = target, `data[4]` = charging indicator |
+| Set light config | 181 | `[0x2B, target, 0, 0, chargingIndicator]` | ACK `data[0] = 0xE4, data[2] = 0x2B`; `data[1] = 0` = success |
+
+**Charging indicator:** the receiver light page shows a
+"Charging indicator" switch only when the value read back is 1 (on) or 2
+(off); 0 or anything else hides it (not supported). The switch writes 1 or
+2.
 
 Key function types are the mouse ones (see
 [mouse-protocol.md](mouse-protocol.md#mouse-key-functions)), including the
-new `CustomFunction`/`IrHeMode` type. Keys with index > 4 are always read
+`CustomFunction`/`IrHeMode` type. Keys with index > 4 are always read
 individually after "get all".
+
+The receiver key page groups Media, DPI, Polling Rate and Profile under one
+"function" tab. Profile entries
+`profile1`..`profile5` write function type 10 (`Profile`) with param
+`[0..4]`; a stored value of 16 is shown as "Cycle Profile".
 
 ---
 

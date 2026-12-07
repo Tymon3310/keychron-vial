@@ -17,11 +17,11 @@ configuration tool for keyboards, mice, trackballs, and 2.4 GHz dongles.
 ## Application Stack
 
 - **Framework:** Angular (minified, chunk-split architecture)
-- **Transport:** WebHID for configuration; WebUSB for STM32 DFU firmware updates; Web Serial for Nordic (`PCA`) firmware updates. No WebBluetooth.
+- **Transport:** WebHID for configuration; WebUSB for STM32 and ATmega32U4 (Atmel DFU) firmware updates; Web Serial for Nordic (`PCA`) firmware updates. No WebBluetooth.
 - **Multi-Device Sharing:** Keychron Cross (`/cross`) for cross-PC cursor flow, clipboard sync, and file transfer (see [cross-screen.md](cross-screen.md))
 - **AI assistant:** LangChain tool-calling agent with DeepSeek models + interactive AI Per-Key RGB lighting generator (`ai-light`, see [ai-assistant.md](ai-assistant.md))
 - **Companion app:** "Keychron Assistant" desktop helper over WebSocket `ws://localhost:40003` (see [../assist/README.md](../assist/README.md))
-- **Firmware packages:** JSZip/pako for ZIP firmware archives, supporting STM32, STM32WB, Nordic, XJ, and Realtek CFU
+- **Firmware packages:** JSZip/pako for ZIP firmware archives, supporting STM32, STM32WB, Nordic, XJ, and Realtek CFU; raw `.bin` for ATmega32U4
 - **Code editor:** ACE editor (embedded, for JSON/keymap editing)
 - **Backend APIs:**
   - `https://launcher.keychron.com/api/` (main backend for metadata and layout JSONs)
@@ -168,7 +168,7 @@ Otherwise                                         → "4k"
 | `angle`, `pointer` | Keyboard with trackball/touchpad | Pointer angle per layer, DPI stages |
 | `assist` | Keyboard | Quick-start bindings via Keychron Assistant |
 | `firmware`, `test`, `doctor` | Keyboard | Firmware update, key test, diagnostics |
-| `mouse/key`, `mouse/macro`, `mouse/light`, `mouse/advance`, `mouse/scroll`, `mouse/angle`, `mouse/he`, `mouse/profile`, `mouse/pointer`, `mouse/firmware`, `mouse/assist` | Mouse | |
+| `mouse/key`, `mouse/macro`, `mouse/light`, `mouse/advance`, `mouse/scroll`, `mouse/angle`, `mouse/he`, `mouse/profile`, `mouse/pointer`, `mouse/trackball` (mice with a built-in trackball), `mouse/firmware`, `mouse/assist` | Mouse | |
 | `trackball/key`, `trackball/macro`, `trackball/pointer` (sub-pages `dpi`, `pollingrate`, `legacy`), `trackball/angle`, `trackball/advance`, `trackball/firmware`, `trackball/assist` | Trackball | |
 | `bridge/key`, `bridge/light` | Configurable 8K receiver | Receiver buttons and lighting |
 | `cross` | -- | Keychron Cross (needs Keychron Assistant) |
@@ -291,7 +291,7 @@ support both v2 and v3 firmware builds.
 - [Bridge / Dongle Protocol](bridge-dongle-protocol.md) -- FR commands, VIA tunneling
 - [DFU Protocols](dfu-protocols.md) -- firmware update paths
 - [Mouse / Trackball Protocol](mouse-protocol.md) -- NAPE commands, polling rates, kc_lite, haptic motor
-- [Analog Matrix Extras](analog-matrix-extras.md) -- Launcher-only AMC commands
+- [Analog Matrix Extras](analog-matrix-extras.md) -- extra AMC commands (reset single key, axis type, switch bitmap) and client behaviour
 - [Wireless Communication](wireless-communication.md) -- sleep, battery, performance modes, dual polling rates, monitor events
 - [AI Assistant](ai-assistant.md) -- LangChain agent, tool catalog, Assistant companion app
 - [ZMK and Other Non-QMK Keyboards](zmk-support.md) -- instruction sets, Keychron ZMK (Ultra, B Pro), Telink, debounce variants, firmware updates
@@ -307,23 +307,36 @@ support both v2 and v3 firmware builds.
 
 ## Template Devices (AI Macropad)
 
-Products whose product record carries a `template_id` (currently `temp_1`,
-route `temp/ctrlGamepad`, product id `0x3434:0x0464`) get a guided setup and
-a profile bar on the keymap page. This is entirely client side: no extra HID
-command exists.
+Products whose product record carries a `template_id` get a guided setup and
+a profile bar on the keymap page. Three templates exist: `temp_1` (route
+`temp/ctrlGamepad`, product id `0x3434:0x0464`), `temp_2` and `temp_3`; the
+products using the last two are not named in the bundle. This is
+entirely client side: no extra HID command exists.
 
-- **Layout:** four non-encoder keys, in layout order: accept, dictation,
-  new chat, reject.
+- **Layouts:** the template keys are the layout keys with `row/col >= 0`,
+  not decorative, no encoder index and no `wheel`, sorted by visual
+  position (`y`, then `x`):
+
+  | Template | Keys | macOS keycodes | Other OS keycodes |
+  |----------|------|----------------|-------------------|
+  | `temp_1` | accept, dictation, new chat, reject | `KC_ENT`, `G(KC_H)`, `G(KC_N)`, `KC_ESC` | `KC_ENT`, `G(KC_H)`, `C(KC_N)`, `KC_ESC` |
+  | `temp_2` | as `temp_1` plus delete | as `temp_1` plus `KC_DEL` | as `temp_1` plus `KC_DEL` |
+  | `temp_3` | accept, reject, dictation | `KC_ENT`, `KC_ESC`, `G(KC_H)` | same |
+
 - **Built-in profiles `codex` and `claude`:** both start from the keymap
-  currently on the device and overwrite those four keys with
-  `Enter`, `Cmd+H` / `Win+H` (dictation), `Cmd+N` / `Ctrl+N` (new chat) and
-  `Esc`. The macOS variants are chosen by the browser's OS.
+  currently on the device and overwrite the template keys with the
+  keycodes above. The macOS variants are chosen by the browser's OS.
+- **No default profile:** a fresh device starts with no active profile;
+  the guide previews `codex` but only
+  applies the chosen profile when the user finishes ("Choose Next to preview
+  the shortcuts"). Profile actions per device are queued so two clicks
+  cannot interleave their keymap writes.
 - **Custom profiles:** up to five (`custom-1` .. `custom-5`), renameable
   (30 characters). Creating one snapshots the current keymap.
 - **Storage:** profiles are full per-layer snapshots (`row`, `col`, 16-bit
   keycode for every layer) kept in browser local storage under
-  `keymap-profiles:v2:temp_1:<device id>:<mac|other>`. Nothing is stored on
-  the keyboard.
+  `keymap-profiles:v2:<template id>:<device id>:<mac|other>`. Nothing is
+  stored on the keyboard.
 - **Switching:** the Launcher snapshots the current keymap, then writes only
   the keys that differ with ordinary keymap-set commands; on any error it
   writes the snapshot back. Editing a layer updates the active profile.
@@ -332,3 +345,19 @@ command exists.
   clearing Quick Start bindings.
 - **Dictation help:** on macOS the Launcher shows an extra three-step dialog
   explaining how to bind the system dictation shortcut.
+
+## Keyboard Layout JSON Additions
+
+Fields in the keyboard definition (`layouts.keys[]` and top level) that the
+Launcher reads and that a VIA/Vial JSON does not have:
+
+| Field | Where | Meaning |
+|-------|-------|---------|
+| `stick: 1` | key | Five-way stick / knob. Shown with four direction slots; skipped by HE travel, rapid trigger and calibration selection |
+| `subkey: [[row, col] x 4]` | key with `stick: 1` | Matrix positions for up, right, down, left; the centre press is the key's own `row/col` |
+| `dual: 1` | key | Key with a second selectable key type (UI toggle); not analysed further |
+| `wheel` | key | Scroll wheel element (excluded from template keys and analog selection) |
+| `ei` | key | Encoder index (rotary encoder) |
+| `d: true` | key | Decorative, not a real key |
+| `skipCalibrationKeys: [[row, col], ...]` | top level | Keys that never report calibrated (honoured by both the `magnet` and `axis` calibration) |
+| `axisList: [{id, label, color}]` | top level | Switch models offered on the `axis` page (see [analog-matrix-extras.md](analog-matrix-extras.md#0x50----amc_get_axis_type)) |

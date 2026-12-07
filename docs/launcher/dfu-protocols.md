@@ -4,8 +4,7 @@ The Keychron Launcher supports **several firmware update paths**,
 each targeting different hardware. This document describes all of them as
 reverse-engineered from the Launcher JavaScript bundle.
 
-> **Source:** Reverse-engineered from the Keychron Launcher. Our Vial GUI
-> only implements one of these (STM32 DFU via `dfu-util`); see
+> **Source:** Reverse-engineered from the Keychron Launcher. See also
 > [firmware/wireless-dfu-factory.md](../firmware/wireless-dfu-factory.md).
 
 ## Firmware Payload Acquisition
@@ -25,7 +24,7 @@ The `vpId` is an integer calculated by combining the Vendor ID and Product ID:
 
 For example, a Keychron device with `VID 0x3434` (13364) and `PID 0x0437` (1079) has a `vpId` of `875824183`.
 
-If an update is available, the API returns a JSON response containing a download URL for the firmware binary (usually hosted on `cdn.shopify.com` or `sysmgr.keychron.cn`). The Launcher downloads this binary and then routes it to one of the five DFU paths below based on the device's hardware type.
+If an update is available, the API returns a JSON response containing a download URL for the firmware binary (usually hosted on `cdn.shopify.com` or `sysmgr.keychron.cn`). The Launcher downloads this binary and then routes it to one of the DFU paths below based on the device's hardware type.
 
 ## DFU Path Summary
 
@@ -46,10 +45,22 @@ USB device's product name.
 | 7 | Nations (GMJS) | Nations N32 MCU ("Keychron N32 DFU Device") | HID, 64-byte reports | `bootloader` = `Nations` |
 | 8 | NXP blhost | NXP LPC5516 | HID, NXP `blhost` command framing | `bootloader` = `NXP` |
 | 9 | `AA 55` firmware DFU | Realtek RTL8762G (Ultra, `KLD`) and Telink boards | HID usage page `0x8C`, reports `0xB2`/`0xB1` | `bootloader` = `KLD` or `telink` (firmware page routes `firmware/kld`, `firmware/telink`) |
+| 10 | Atmel DFU | ATmega32U4 (`VID 0x03EB`, `PID 0x2FF4`) | WebUSB, Atmel FLIP style DFU class requests | WebUSB device name `ATm32U4DFU`, `ATmega32U4` or `ATmega32U4 DFU` (case insensitive) |
 
 Additionally:
 - **Bluetooth DFU:** Updates wireless module firmware over the keyboard's USB HID connection.
 - **GMJS Bootloader:** GMJS flashing (`updateByGmjs`) accepts both `VID 0x19F5` (6645) and Keychron `VID 0x3434` (13364).
+
+### Protocol Picker (Match Device)
+
+When the product definition gives no usable `bootloader`, the firmware page
+guesses the transport: `Nations` and `XJ` mean HID, a name that matches the
+ATmega32U4 pattern or contains `STM`, `WB` or `DFU in FS Mode` means WebUSB.
+If it still cannot decide it scans already-permitted devices and, failing
+that, shows a "protocol select" dropdown. The help text lists the device
+names to pick in the browser dialog: `STM32`, `WB`, `DFU in FS Mode`,
+`Boot ROM Open`, `N32 DFU Device` and `ATm32U4DFU`. The radio label for
+the WebUSB choice is "STM32 / WB / ATmega32U4".
 
 ### NXP blhost Commands
 
@@ -363,6 +374,65 @@ Packets are sent on report ID 42 with a 10ms pacing delay between reports.
 
 ---
 
+## Atmel DFU for ATmega32U4 (WebUSB)
+
+This is the classic Atmel (FLIP) DFU
+bootloader that QMK boards with `BOOTLOADER = atmel-dfu` use, driven through
+the same `dfu.js` WebUSB wrapper as the STM32 path.
+
+### Detection
+
+- The WebUSB product name must match
+  `^(?:ATm32U4DFU|ATmega32U4(?:\s+DFU)?)$` (case insensitive).
+- `open()` refuses anything other than `VID 0x03EB` (1003) /
+  `PID 0x2FF4` (12276).
+- Interface: the first alternate with class `0xFE` / subclass `0x01`, or
+  interface 0 alternate 0 with class, subclass and protocol all 0 and no
+  endpoints (the Atmel bootloader reports itself that way).
+- After opening, `DFU_GETSTATUS`; if the state is `dfuERROR` (10) or the
+  status is non-zero it sends `DFU_CLRSTATUS`, otherwise if the state is not
+  `dfuIDLE` (2) it sends `DFU_ABORT`.
+
+### Firmware Check
+
+Only a raw `.bin` is accepted, size 1..28672 bytes (28 KiB, the 32 KiB flash
+minus the 4 KiB bootloader). The image is padded with `0xFF` to a multiple
+of 128 bytes (the ATmega32U4 page size).
+
+### Commands
+
+All commands are `DFU_DNLOAD` blocks with an incrementing `wValue`
+(transaction counter, starts at 0):
+
+```
+Chip erase   : [0x04, 0x00, 0xFF]
+Program range: [0x01, 0x00, start_hi, start_lo, end_hi, end_lo]  (end inclusive)
+               padded to 32 bytes, then the data, then 16 bytes of padding
+Read range   : [0x03, 0x00, start_hi, start_lo, end_hi, end_lo]
+               followed by DFU_UPLOAD of the same length
+Start app    : [0x04, 0x03, 0x00]
+               then a zero-length DFU_DNLOAD (class request 1) to leave DFU
+```
+
+### Sequence
+
+1. Open, then chip erase and wait.
+2. Program in 1024-byte blocks (progress 0..90 %), waiting after each.
+3. Verify by reading back every 1024-byte block (progress 90..100 %). Any
+   mismatch fails with "verification failed at 0x...".
+4. Send "start app" and the empty download. A `NetworkError` here is
+   ignored because the device resets and disappears.
+
+`waitReady` polls `DFU_GETSTATUS` for up to 20 s while the state is
+`dfuDNBUSY` (3) or `dfuDNLOAD-IDLE` (4), sleeping `max(pollTimeout, 10)` ms.
+Status `errCHECK_ERASED` (9) is tolerated while busy; any other non-zero
+status, or state `dfuERROR`, sends `DFU_CLRSTATUS` and fails.
+
+Which Keychron or Lemokey product ships with an ATmega32U4 is not visible in
+the bundle (product records come from the backend).
+
+---
+
 ## Bluetooth Module DFU
 
 Updates the Bluetooth/2.4 GHz wireless module (e.g., LKBT51) firmware.
@@ -431,6 +501,31 @@ Byte  Field               Description
    of the whole file, little-endian, sent twice. The reply is accepted when it
    matches `AA 57 04 FB .. A3 .. 65 0000` (non-zero status = CRC error).
 7. **Switch** (0x66) -- boot into new firmware
+
+### Request Matching
+
+The keyboard-side BLE DFU client sends every command through one
+`request()` helper:
+
+- A reply is accepted only if it starts `AA 55`, is at least 9 bytes long,
+  echoes the command byte at `data[7]` and the sequence byte at `data[6]`.
+- `data[8] == 0xFF` means the module rejected the command (flash error).
+- For multi-report replies (only `0x60`), the total length is
+  `data[2] + 5`; later reports are appended until that length is reached,
+  skipping reports that start `AA 55`, `0xE2` or `0xBC` (unrelated
+  notifications that can arrive in between).
+- Timeouts: 1500 ms per command, no retry. Write File (`0x64`) uses 200 ms
+  and up to 5 retries per chunk.
+- `0x61` (Get DFU Version) must return `data[9]` = 1 or 2, otherwise the
+  update is refused. `data[10]` is stored as the write-packet version.
+- `0x62` (Bluetooth Update) always runs `0x61` first.
+- A `0x60` reply shorter than 36 payload bytes is treated as an error.
+
+A second copy of the client (used by another HID transport class)
+filters replies on `data[1] == 0xAA &&
+data[2] == 0x57`, i.e. with one leading byte. That is where the `0x57`
+marker in the tables above comes from; the main client only matches
+`AA 55` at offset 0.
 
 ### Write File Packet (0x64) -- Version 0
 
@@ -515,6 +610,8 @@ byteNor(n, bits=8):
 | 0         | XJ New, BLE DFU (keyboard), VIA tunneled |
 | 1         | XJ (original)          |
 | 178 / 177 | `AA 55` DFU out / in (usage page `0x8C`: modules, receivers, `KLD`/`telink` keyboards) |
+
+The Atmel ATmega32U4 path uses WebUSB control transfers, not HID.
 
 The Nordic `PCA` path uses Web Serial, not HID reports.
 

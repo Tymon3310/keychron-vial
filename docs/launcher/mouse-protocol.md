@@ -5,7 +5,6 @@ Keychron Launcher, including the NAPE command set for trackball configuration,
 polling rate protocols, and mouse-specific HID communication.
 
 > **Source:** Reverse-engineered from the Keychron Launcher JavaScript bundle.
-> These protocols are not implemented in our Vial GUI fork.
 
 ## Overview
 
@@ -407,8 +406,8 @@ Launcher.
 
 ## Feature Flags
 
-The 8K/Nordic base-info packet carries four feature bytes. Flags the
-Launcher reads:
+The 8K/Nordic base-info packet (request `[0x06]` on report 179) carries five
+feature bytes. Flags the Launcher reads:
 
 | Byte | Bit | Flag |
 |------|-----|------|
@@ -422,11 +421,63 @@ Launcher reads:
 | `feature2Flag` | 1 | `pairKeySupport` |
 | | 2 | `angleSupport` |
 | | 3 / 5 / 6 | `triggerSenseSupport` = `"ALL"` / `"LIGHT"` / `"MAGNETIC"` (first set bit wins) |
+| | 7 | `scrollSustainSupport` (shows the `leftScrollSustain` / `rightScrollSustain` button functions) |
 | `feature3Flag` | 0 | `dpiSeparateSupport` |
 | | 1 | `reportRateSeparateSupport` |
 | | 7 | `reportRate7LevelSupport` |
-| `feature4Flag` | 2 | `motorSupport` |
+| `feature4Flag` | 1 | `customKeySupport` (button custom functions, `mouse/trackball` page) |
+| | 2 | `motorSupport` |
 | | 4 | `lodLevelSupport` |
+| | 5 | `dynamicDpiSupport` (see [Dynamic DPI](#dynamic-dpi-8k-mice)) |
+| `feature5Flag` | 0 | `scrollGuardSupport` (see [Scroll Guard](#scroll-guard)) |
+| | 5 | `wirelessEnhancementSupport` (Anti-Interference Mode) |
+
+## Extension Settings (8K Mice)
+
+A generic "extension" key/value store, only used on the `8k` protocol (other protocols return `null`).
+
+Single item, report **181 (`0xB5`)**, 20-byte payload, 5 s timeout:
+
+```
+GET : [0x47, 0x02, id]
+      reply: data[0]==0x47 && data[1]==0x02 && data[2]==id → value = data[3..]
+      error: data[0]==0xE4 && data[2]==0x47 && data[1] > 1
+SET : [0x47, 0x01, id, value...]       (value from data[3])
+      ack:   data[0]==0xE4 && data[2]==0x47, data[1] <= 1 is success
+```
+
+Batch, report **179 (`0xB3`)**, 63-byte payload, 5 s timeout:
+
+```
+GET : [0x4D]
+      reply: data[0]==0x4D → blob = data[2..62] (61 bytes)
+      error: data[0]==0xE4 && data[2]==0x4D && data[1] > 1
+SET : [0x4C, 0, blob...]   caller passes {offset: bytes}; offset 1..61,
+                           bytes land at packet index offset+1, ranges may
+                           not overlap or run past offset 61
+      ack:   data[0]==0xE4 && data[2]==0x4C, data[1] <= 1 is success
+```
+
+The UI does not call the batch commands. Extension ids defined in the
+bundle:
+
+| Id | Name | Id | Name |
+|----|------|----|------|
+| 1 | `Lod` | 10 | `AngleTune` |
+| 2 | `RippleControl` | 11 | `PresetLiftCutOff` |
+| 3 | `Angle` | 12 | `SensorMode` |
+| 4 | `MotionSync` | 13 | `WakeupSources` |
+| 5 | `LiftStateIndicator` | 14 | `AutoRfPowerControl` |
+| 6 | `ScrollDirection` | 15 | `KeyscanRate` |
+| 7 | `GamingMode` | 16 | `LiftGuard` |
+| 8 | `Fps20k` | 17 | `WirelessEnhancement` |
+| 9 | `AngleTuneEnable` | | |
+
+The UI uses only id 17: the `mouse/advance` page shows an
+"Anti-Interference Mode" switch ("Improves connection stability in complex
+wireless environments") when `wirelessEnhancementSupport` is set. Value byte
+`1` = on, `2` = off. The batch blob layout (which id sits at which offset)
+is not visible in the bundle.
 
 ## Trigger Sense (HE Mouse Buttons)
 
@@ -455,6 +506,9 @@ Section (offset from section start):
                    2 → +18 = irTrigger
 ```
 
+The trigger mode (`+12` low nibble) can be set per button on mice that
+distinguish the two buttons.
+
 ### IR / HE Mode Button Function
 
 Buttons (on the mouse or on a configurable receiver) can be bound to custom
@@ -471,8 +525,29 @@ UI names: `modeToggleAll`, `modeIrLeft`, `modeHeRight`, and so on.
 
 ## Mouse Key Functions
 
-Key function types used by `set key` (`[0x30, index, 0, type, params...]` on
-report 179 for 8K devices, `[0x62, index]` get on report 82 for older ones):
+8K mice use 63-byte packets on report **179 (`0xB3`)**:
+
+```
+Get all : [0x61]             → data[1] = count, then variable-length entries
+                               (key index = low 5 bits of the first byte,
+                               entry length = 2 + (first >> 5))
+Get key : [0x62, index]      → data[3] = function type, data[4..] = params
+Set key : [0x52, index, 0, type, params...]
+          ack data[0]==0xE4 && data[1]==0 && data[2]==0x52
+```
+
+Configurable receivers use `0x30` / `0x31` / `0x32` instead (see
+[bridge-dongle-protocol.md](bridge-dongle-protocol.md#commands)).
+
+**Fn layer (QA builds only):** the key page can switch between a
+"default" and an "fn" layer when the mouse reports version >= 6 and the
+Launcher runs in its QA environment. The Fn layer uses `0x66` for get key and
+`0x56` for set key (ack on `data[2]==0x56`); "get all" still sends `0x61`
+but then reads every key in the layout with `0x66`. On the Fn layer the code
+writes every choice from the basic tab as type 11 (`Fn`) with no params, which
+looks unfinished.
+
+Function types:
 
 | Type | Name |
 |------|------|
@@ -486,9 +561,28 @@ report 179 for 8K devices, `[0x62, index]` get on report 82 for older ones):
 | 7 | `Game` |
 | 8 | `ShortCut` |
 | 9 | `Disable` |
-| 10 | `Profile` |
+| 10 | `Profile` (param `[n]`: 0..4 = profile 1..5; 16 is shown as "Cycle Profile") |
+| 11 | `Fn` (Fn-layer key, no params) |
 | 13 | `PollingRate` |
-| 15 | `CustomFunction` (see above) |
+| 15 | `CustomFunction` / `Custom` (sub-type in the first param byte, below) |
+
+`CustomFunction` sub-types:
+
+| Sub-type | Params | Meaning |
+|----------|--------|---------|
+| 1 | `[1, 15, 10, 10]` | "Trackball To Scroll" (`cursorScroll`). The constants are fixed in the code; 15 is probably all four directions (see below), 10/10 is unknown (likely speed or step). Only offered in QA builds when `customKeySupport` is set |
+| 2 | `[2, dirMask, 7, modMask, keycode]` | Cursor key (`cursorKey`): maps a trackball direction to a key. `dirMask` up=1, down=2, left=4, right=8; `modMask` Ctrl=1, Shift=2, Alt=4, Win=8 (right-hand variants 16..128); `keycode` is the HID usage from the mouse keycode table. The meaning of the constant 7 is unknown |
+| 3 | `[3, target, action]` | IR / HE mode (see above) |
+
+### Mouse Trackball Page (`mouse/trackball`)
+
+Page for mice that carry a small trackball (shown when `customKeySupport`
+is set; feature byte 4 bit 1). It lists the four scroll directions; for each
+one the user picks optional modifiers (Control, Shift, Alt/Option,
+Win/Command) and one basic key, then "Submit" writes a `cursorKey` function
+(sub-type 2 above). The button index is hard-coded to **2**,
+so the trackball appears to be wired as button 2 (the middle position).
+Only one direction is sent per submit.
 
 ## Game Presets
 
@@ -498,17 +592,26 @@ rapid-trigger levels only apply to HE mice):
 
 | ID | Game | DPI | Polling | LOD | Debounce | Trigger travel | Rapid trigger |
 |----|------|-----|---------|-----|----------|----------------|---------------|
-| m001 | CS 2 | 800 | 3 | 3 | 0 | 4 | 0 |
-| m002 | Apex | 1600 | 5 | 1 | 0 | 5 | 2 |
-| m003 | Fortnite | 1600 | 5 | 1 | 0 | 5 | 0 |
-| m004 | Valorant | 800 | 3 | 3 | 0 | 4 | 2 |
-| m005 | Marvel Rivals | 1600 | 5 | 1 | 0 | 5 | 2 |
-| m007 | PUBG | 800 | 3 | 3 | 0 | 4 | 0 |
-| m009 | Battlefield | 1600 | 5 | 3 | 0 | 4 | 0 |
-| m012 | Delta Force | 1600 | 5 | 3 | 0 | 4 | 2 |
+| m001 | CS 2 | 800 | 3 | 3 | 4 | 4 | 0 |
+| m002 | Apex | 1600 | 5 | 1 | 4 | 5 | 2 |
+| m003 | Fortnite | 1600 | 5 | 1 | 4 | 5 | 0 |
+| m004 | Valorant | 800 | 3 | 3 | 4 | 4 | 2 |
+| m005 | Marvel Rivals | 1600 | 5 | 1 | 4 | 5 | 2 |
+| m006 | Overwatch | 1600 | 5 | 1 | 4 | `triggerMode` 1 | -- |
+| m007 | PUBG | 800 | 3 | 3 | 4 | 4 | 0 |
+| m008 | Call of Duty | 1600 | 5 | 3 | 4 | `triggerMode` 1 | -- |
+| m009 | Battlefield | 1600 | 5 | 3 | 4 | 4 | 0 |
+| m010 | DOTA2 | 1600 | 5 | 1 | 4 | `triggerMode` 1 | -- |
+| m011 | LOL | 1600 | 5 | 1 | 4 | `triggerMode` 1 | -- |
+| m012 | Delta Force | 1600 | 5 | 3 | 4 | 4 | 2 |
 
-Names exist for m006 (Overwatch), m008 (Call of Duty), m010 (DOTA2) and
-m011 (LOL) but have no preset values.
+m006, m008, m010 and m011 set `triggerMode: 1` instead of trigger-travel
+and rapid-trigger levels. Every preset uses debounce **4**. Choosing a
+preset also switches the active profile and emits a profile-change event.
+
+**Debounce limits:** the advanced page reads an optional
+`sys.debounceMin` from the device JSON and uses it as the slider minimum.
+Picking a value below 4 ms opens a confirmation dialog first.
 
 ---
 

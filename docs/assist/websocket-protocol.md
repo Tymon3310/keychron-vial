@@ -57,7 +57,7 @@ numbers, and ids arrive as JSON-encoded strings (e.g.
 "no data". The backend decodes one JSON layer before dispatch; already-
 structured values (AIKey/Mos clients send raw objects) pass through
 unchanged. `AddApp`/`RemoveApp` are defined in the Launcher bundle but never
-called, so the backend leaves them unhandled rather than inventing semantics.
+called, and their semantics are unknown.
 
 ### Keybinding Responses
 
@@ -144,6 +144,10 @@ Requests Assistant to show its native desktop window or activate a specific page
 ### `SpawnAppByPath`
 
 Directly launches an application by its filesystem path or opens a URL in the default browser.
+Availability: macOS 1.1.6 and later; Windows 1.1.7 and later (the Windows
+1.1.6 build has no `SpawnAppByPath` and no `Mos` WebSocket handler). The
+Windows error logs are `SpawnAppByPath path not exists`, `open failed`,
+`invalid data` and `response send failed`.
 
 - **Request:**
   ```json

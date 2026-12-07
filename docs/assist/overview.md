@@ -111,6 +111,43 @@ Analysis of the binary symbols and compile artifacts reveals the complete depend
 - **Autostart:** Configured via Windows Registry `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 - **Service Registration:** Registers `KeychronAssistSecureInput` in Windows Service Manager pointing to `secure_input_service.exe`.
 
+### Versions and update check
+
+| Version | Files | Notes |
+|---------|-------|-------|
+| 1.1.6 | `KeychronAssist-1.1.6.zip` (contains `KeychronAssist-1.1.6.exe`), `KeychronAssist-1.1.6.dmg` | What the Launcher's download button links to (`keychronAssistVersion:"1.1.6"` in the Launcher bundle) |
+| 1.1.7 | `KeychronAssist-1.1.7.zip` (contains `KeychronAssist_1.1.7.exe`, note the underscore), `KeychronAssist-1.1.7.dmg` | Listed in `assist-version.json`; the Launcher's download button does not link it |
+
+1.1.7 and later check for updates themselves. The Settings page reads
+`https://launcher.keychron.com/static/assist/assist-version.json` (also served
+from `launcher.keychron.cn`):
+
+```json
+{
+  "version": "1.1.7",
+  "updateTime": "2026-11-17T09:59:07.000Z",
+  "winFileName": "KeychronAssist-1.1.7.zip",
+  "macFileName": "KeychronAssist-1.1.7.dmg"
+}
+```
+
+It compares `version` with the app's own version (`invoke("plugin:app|version")`),
+caches the manifest in `localStorage["assist_latest_version"]`, and, when newer,
+shows an Upgrade button that opens the platform file next to the manifest in the
+browser. There is no automatic installer; the user downloads and runs it.
+
+Version-dependent behaviour (the cross-screen and file transfer wire formats
+are the same in both versions):
+
+- Settings page (1.1.7 and later): version check, Upgrade button and
+  "Check for Updates" retry (`assist.settings.*` strings in all four languages).
+- Quick start link (1.1.7 and later): opens `launcher.keychron.cn` for Chinese
+  UI, otherwise `launcher.keychron.com`.
+- `SysCmd/SpawnAppByPath` and `Mos` WebSocket handlers: macOS 1.1.6 and later,
+  Windows 1.1.7 and later.
+- Keypad injection for cross-screen input on Windows: 1.1.7 and later (see the
+  cross-screen document).
+
 ### macOS Package (`.dmg`)
 
 - **Format:** Apple Disk Image (APFS volume named `Keychron Assist`).

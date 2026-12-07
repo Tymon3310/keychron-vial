@@ -144,6 +144,15 @@ pub enum RustEventType {
 
 ---
 
+### G2. Plugin commands used by the UI
+
+| Command | Parameters | Return Type | Description |
+|---------|------------|-------------|-------------|
+| `plugin:app\|version` | None | `String` | Tauri core app plugin. Used from 1.1.7 by the Settings page update check (compared with `assist-version.json`, see the overview) |
+| `plugin:opener\|open_url` | `{ url: String, with?: String }` | `()` | Opens links: quick start (Launcher site), the Upgrade download (1.1.7+) |
+
+---
+
 ### H. Language & Localization Cache
 
 | Command | Parameters | Return Type | Description |
